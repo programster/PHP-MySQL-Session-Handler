@@ -1,0 +1,60 @@
+# Runs lint, the smoke tests and PHPStan on every supported version of PHP, and the smoke tests on every supported
+# version of MySQL and MariaDB, using the same scripts as running them locally (testing/run-all-php-versions.sh and
+# testing/run-all-database-versions.sh), which test each version in its own Docker container.
+# The results are also written as annotations (testing/github-annotations.sh), which can be read without logging in.
+# The README's "Tests" badge shows the result of the latest run on the default branch.
+name: Tests
+
+on:
+    # Pushes to the main branch (not work-in-progress branches), and every tag, e.g. a new release.
+    push:
+        branches:
+            - master
+        tags:
+            - "*"
+    # Pull requests into the main branch, so they are tested before being merged.
+    pull_request:
+        branches:
+            - master
+    # Adds a "Run workflow" button on the Actions tab, to run the tests by hand on any branch.
+    workflow_dispatch:
+
+# The tests only need to read the code.
+permissions:
+    contents: read
+
+jobs:
+    tests:
+        name: Lint, tests and PHPStan on PHP 8.2, 8.3, 8.4, 8.5 and 8.6, MySQL 8.4, 9.7 and 26.10, MariaDB 10.11 to 12.3
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+
+        steps:
+            - name: Check out the code
+              uses: actions/checkout@v5
+
+            # The tests use vendor/autoload.php. The runner's own PHP is only used to run Composer.
+            - name: Install Composer dependencies
+              run: composer install --no-interaction --no-progress --prefer-dist
+
+            - name: Run lint, the tests and PHPStan on every supported version of PHP
+              shell: bash
+              run: |
+                  # GitHub runs bash with -e, which would stop here if the tests failed, so catch the exit code instead.
+                  # pipefail (which GitHub also sets) makes it the tests' exit code, rather than tee's.
+                  set -o pipefail
+                  STATUS=0
+                  bash testing/run-all-php-versions.sh 2>&1 | tee php-versions-output.txt || STATUS=$?
+                  bash testing/github-annotations.sh "PHP versions" php-versions-output.txt "$STATUS"
+                  exit $STATUS
+
+            # Runs even if the PHP versions failed, to see every failure at once.
+            - name: Run the tests on every supported version of MySQL and MariaDB
+              if: ${{ !cancelled() }}
+              shell: bash
+              run: |
+                  set -o pipefail
+                  STATUS=0
+                  bash testing/run-all-database-versions.sh 2>&1 | tee database-versions-output.txt || STATUS=$?
+                  bash testing/github-annotations.sh "Database versions" database-versions-output.txt "$STATUS"
+                  exit $STATUS

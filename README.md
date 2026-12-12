@@ -1,64 +1,106 @@
-# PHP 7.0+ MySQL Session Handler
+MySQL Session Handler
+=====================
 
-This repository contains a custom PHP session handler using MySQL as a backend. 
+[![Tests](https://github.com/programster/PHP-MySQL-Session-Handler/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/programster/PHP-MySQL-Session-Handler/actions/workflows/tests.yml)
 
-## How to Install
+## Contents
+- [About](#about)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Using it](docs/usage.md)
+- [Exceptions](docs/exceptions.md)
+- [Upgrading](docs/upgrading.md) (2.0.0 is a rewrite, with a new table)
+- [Testing](docs/testing.md)
+- [Design principles](#design-principles)
+- [Authors](#authors)
+- [Licence](#licence)
 
-#### Using [Composer](http://getcomposer.org/)
+## About
+A PHP session handler that keeps sessions in a MySQL or MariaDB table, rather than in files, e.g. so that several web
+servers can share them.
 
-Install composer if you haven't already ([Linux instructions](http://blog.programster.org/ubuntu-install-composer)).
+- **Each session is locked while a request has it open**, as PHP's own file sessions are, so two requests at once
+  (e.g. two AJAX calls) can't overwrite each other's changes.
+- **Expired sessions are never read back**, even before garbage collection has removed them.
+- **It works with PHP's session settings**, including `session.use_strict_mode` (it checks the IDs) and
+  `session.lazy_write`.
+- **It's protected against SQL injection, without prepared statements.** It doesn't use prepared statements, as each
+  would take two round trips to the database (one to prepare it, and one to run it), where a query takes one. Instead,
+  the handler quotes every value itself, in a way that's safe for that value:
+  - **The session's data** is sent as a hexadecimal literal (`X'...'`), which only holds hexadecimal digits, so nothing
+    in the data can end it early, whatever the bytes, and whatever the connection's character set. That includes one
+    set with a `SET NAMES` query, such as GBK, which can fool ordinary escaping.
+  - **Session IDs** are checked to be only letters, digits, commas and hyphens, as PHP makes them, before any query,
+    and are escaped as well.
+  - **Numbers** are typed as integers, and **the table name** is escaped as an identifier.
 
-Navigate to your project's directory and run the following command:
-    
+  The tests check each of these, including data written through a GBK connection.
+- **Anything that goes wrong is thrown as an exception**, rather than PHP's easily missed `false`, and an exception's
+  message never holds the session's ID or data.
+
+## Requirements
+- PHP 8.2, 8.3, 8.4, 8.5 or 8.6, with the `mysqli` extension.
+- MySQL 8.4 or later, or MariaDB 10.11 or later. It's tested on MySQL 8.4, 9.7 and 26.10, and MariaDB 10.11, 11.4, 11.8
+  and 12.3.
+
+## Installation
 ```bash
-composer require "programster/mysql-session-handler"
+composer require programster/mysql-session-handler:^2.0
 ```
 
-## How to use
+Upgrading from 1.x? The class, its namespace and the table have all changed: see [Upgrading](docs/upgrading.md).
 
-It may be easiest just to watch this [Youtube demonstration video](https://youtu.be/avRhoo6DGA0).
+## Quick start
+Give the handler a connection of its own, rather than the one your app uses, as the session is written at the end of
+the request, so it would otherwise be caught up in whatever the app's connection was doing (e.g. a transaction that's
+rolled back):
 
-Below is a script demonstrating how to use this tool.
+```php
+use Programster\MySqlSessionHandler\MySqlSessionHandler;
 
-```sh
-require 'vendor/autoload.php';
+$sessionConnection = new mysqli(
+    getenv('DB_HOST'),
+    getenv('DB_USER'),
+    getenv('DB_PASSWORD'),
+    getenv('DB_NAME'),
+    (int)getenv('DB_PORT')
+);
+```
 
-# Create your MySQL database connection
-$db = new mysqli('localhost', 'username', 'password', 'database');
+Create the table once, in one of your project's migrations, rather than on every request:
 
-# Create the session handler using that connection and pass it the name of the table
-# The handler will try to create it if it doesn't already exist.
-$handler = new \Programster\SessionHandler\SessionHandler($db, 'my_sessions_table');
+```php
+$sessionConnection->query(MySqlSessionHandler::getCreateTableSql());
+```
 
-# Tell PHP to use the handler we just created.
-session_set_save_handler($handler, true);
+Then, on every request, make it PHP's session handler before starting the session:
 
-# Start your session
+```php
+session_set_save_handler(new MySqlSessionHandler($sessionConnection), true);
 session_start();
 
-# Set a session variable.
-$_SESSION['my_session_variable'] = 'some data here';
-
+$_SESSION['user_id'] = 42;
 ```
 
-### Manually Creating Sessions Table
-The tool will try to use the database connection to create the sessions table if it doesn't already exist. If you provide the handler with user credentials that haven't been granted the rights to create tables, you can manually create the table with the following SQL statement:
+The session is locked from `session_start()` until it's closed, at the end of the request, so a request that takes a
+while, and is finished with the session, should close it early, with `session_write_close()`, to let the user's other
+requests carry on. See [Using it](docs/usage.md) for the table name, the lock timeout, and removing expired sessions.
 
-```sql
-CREATE TABLE IF NOT EXISTS `sessions` (
-    `id` varchar(32) NOT NULL,
-    `modified_timestamp` timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    `data` mediumtext,
-    PRIMARY KEY (`id`),
-    KEY `modified_timestamp` (`modified_timestamp`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-```
+## Design principles
+- **Safe by default.** Sessions are locked, IDs are case-sensitive, data is kept as bytes, so nothing is mangled, and
+  every value in a query is quoted safely. Mistakes, such as an empty table name, are rejected when the handler is
+  created.
+- **Fail loudly.** Every failure is an exception, which PHP passes out of `session_start()` and
+  `session_write_close()`, rather than a `false` that's easily missed.
+- **Nothing extra on each request.** The table is created by your migration, not checked for on every request.
+- **Small.** One class, which does what PHP's `SessionHandlerInterface`, `SessionIdInterface` and
+  `SessionUpdateTimestampHandlerInterface` ask, and nothing else.
 
 ## Authors
+- [Stuart Page (Programster)](https://github.com/Programster).
 
-* [Programster](https://github.com/Programster)
-* [Jamie Cressey](https://github.com/JamieCressey)
+The 1.x handler was based on code by [Jamie Cressey](https://github.com/JamieCressey). 2.0.0 is a rewrite.
 
-## License
-
-MIT Public License
+## Licence
+MIT, see [LICENSE](LICENSE).

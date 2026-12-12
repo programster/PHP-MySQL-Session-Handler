@@ -1,28 +1,45 @@
 {
     "name": "programster/mysql-session-handler",
     "type": "library",
-    "description": "MySQL PHP Session Handler",
-    "keywords": ["php", "mysql", "sessions"],
+    "description": "A PHP session handler that keeps sessions in a MySQL or MariaDB table, locking each session while a request has it open, with prepared statements throughout.",
+    "keywords": [
+        "php",
+        "mysql",
+        "mariadb",
+        "mysqli",
+        "session",
+        "sessions",
+        "session-handler",
+        "locking"
+    ],
     "homepage": "https://github.com/programster/PHP-MySQL-Session-Handler",
     "license": "MIT",
     "authors": [
-    {
-        "name": "Jamie Cressey",
-        "email": "jamiecressey89@gmail.com",
-        "homepage": "https://github.com/jamiecressey"
-    },
-    {
-        "name": "Stuart Page (aka Programster)",
-        "email": "sdpagent@gmail.com",
-        "homepage": "https://github.com/programster"
-    }
+        {
+            "name": "Stuart Page",
+            "email": "sdpagent@gmail.com",
+            "homepage": "https://blog.programster.org",
+            "role": "Developer"
+        }
     ],
     "require": {
-        "php": ">=7.0.0"
+        "php": "^8.2",
+        "ext-mysqli": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1"
     },
     "autoload": {
         "psr-4": {
-            "Programster\\SessionHandler\\": "src/"
+            "Programster\\MySqlSessionHandler\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Programster\\MySqlSessionHandler\\Testing\\": "testing/"
+        }
+    },
+    "config": {
+        "sort-packages": true
     }
 }
