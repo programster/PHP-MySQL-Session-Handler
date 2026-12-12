@@ -5,10 +5,11 @@
 What changed in each release, and what, if anything, you need to change in your code when upgrading.
 
 ## 2.0.0
-A rewrite, as 1.x had serious bugs: the session's ID and data were put into its SQL unescaped (SQL injection),
-`close()` closed your app's database connection, `destroy()` and garbage collection always failed, sessions weren't
-locked, so requests at the same time overwrote each other's changes, and IDs that differed only in case were the same
-session. It needs PHP 8.2 or later, with the `mysqli` extension, and MySQL 8.4 or later, or MariaDB 10.11 or later.
+A rewrite, as 1.x had serious bugs, up to and including 1.0.2: the session's ID and data were put into its SQL
+unescaped (SQL injection), `close()` closed your app's database connection, garbage collection always failed (and
+`destroy()` did too, before 1.0.1), sessions weren't locked, so requests at the same time overwrote each other's
+changes, and IDs that differed only in case were the same session. It needs PHP 8.2 or later, with the `mysqli`
+extension, and MySQL 8.4 or later, or MariaDB 10.11 or later.
 
 ### What changed
 - **The class and namespace**: `Programster\SessionHandler\SessionHandler` is now
