@@ -51,7 +51,7 @@ createCredentials() {
     local PASSWORD
     SECRETS_DIR="$(mktemp --directory)"
     chmod 700 "${SECRETS_DIR}"
-    PASSWORD="$(tr --delete --complement 'a-zA-Z0-9' < /dev/urandom | head --bytes 32)"
+    PASSWORD="$(od --address-radix=n --format=x1 --read-bytes=24 /dev/urandom | tr --delete ' \n')"
 
     # The MariaDB images also read the MYSQL_ settings.
     (
